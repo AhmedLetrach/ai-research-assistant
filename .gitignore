@@ -3,7 +3,11 @@ __pycache__/
 *.py[cod]
 
 # Virtual environments
+venv/
+venv\
 .venv/
+env/
+*.venv/
 
 # Environment variables and secrets
 .env
