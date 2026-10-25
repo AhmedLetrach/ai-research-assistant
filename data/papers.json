@@ -1,0 +1,83 @@
+
+[
+  {
+    "id": "P001",
+    "title": "Evaluating LLM-Generated Code Documentation",
+    "year": 2025,
+    "research_area": "code documentation",
+    "abstract": "This illustrative record examines how automatically generated documentation can be evaluated for factual consistency with source code.",
+    "keywords": ["LLM", "code documentation", "evaluation"]
+  },
+  {
+    "id": "P002",
+    "title": "Retrieval-Augmented Generation for Technical Question Answering",
+    "year": 2024,
+    "research_area": "RAG",
+    "abstract": "This illustrative record explores retrieving relevant technical documents before generating an answer to reduce unsupported claims.",
+    "keywords": ["RAG", "retrieval", "question answering"]
+  },
+  {
+    "id": "P003",
+    "title": "Structural Representations for Program Understanding",
+    "year": 2023,
+    "research_area": "program analysis",
+    "abstract": "This illustrative record considers how syntax trees and structural program representations can support software analysis tasks.",
+    "keywords": ["AST", "program analysis", "software"]
+  },
+  {
+    "id": "P004",
+    "title": "Reliability Assessment of Neural Code Generation",
+    "year": 2025,
+    "research_area": "LLM evaluation",
+    "abstract": "This illustrative record considers methods for checking whether model-generated code-related outputs are supported by evidence.",
+    "keywords": ["reliability", "evaluation", "LLM"]
+  },
+  {
+    "id": "P005",
+    "title": "Semantic Similarity Metrics for Generated Text",
+    "year": 2022,
+    "research_area": "text evaluation",
+    "abstract": "This illustrative record examines the strengths and limitations of similarity metrics for evaluating automatically generated text.",
+    "keywords": ["metrics", "semantic similarity", "evaluation"]
+  },
+  {
+    "id": "P006",
+    "title": "Context Selection for Repository-Level Code Tasks",
+    "year": 2025,
+    "research_area": "code retrieval",
+    "abstract": "This illustrative record explores selecting relevant source files and dependencies when a model has a limited context window.",
+    "keywords": ["repository", "context", "retrieval"]
+  },
+  {
+    "id": "P007",
+    "title": "Hallucination Detection in Language Model Outputs",
+    "year": 2024,
+    "research_area": "LLM reliability",
+    "abstract": "This illustrative record discusses identifying generated statements that are unsupported by a supplied source or evidence collection.",
+    "keywords": ["hallucination", "verification", "LLM"]
+  },
+  {
+    "id": "P008",
+    "title": "Automated Documentation of Software APIs",
+    "year": 2023,
+    "research_area": "code documentation",
+    "abstract": "This illustrative record considers methods for generating descriptions of functions, parameters, return values, and API behavior.",
+    "keywords": ["API", "documentation", "software"]
+  },
+  {
+    "id": "P009",
+    "title": "Tool Use and Function Calling in Language Models",
+    "year": 2025,
+    "research_area": "AI agents",
+    "abstract": "This illustrative record examines how language models select tools and produce structured requests that applications can execute.",
+    "keywords": ["agents", "tool calling", "structured outputs"]
+  },
+  {
+    "id": "P010",
+    "title": "Testing and Observability for LLM Applications",
+    "year": 2024,
+    "research_area": "LLM engineering",
+    "abstract": "This illustrative record considers tests, traces, and error monitoring for applications built around language models.",
+    "keywords": ["testing", "observability", "LLM"]
+  }
+]
