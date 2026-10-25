@@ -16,3 +16,11 @@ env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# data
+
+data/research_assistant.db
+*.pdf
+*.json
+*.faiss
+*.db

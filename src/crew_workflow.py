@@ -1,4 +1,6 @@
 
+from typing import Any
+
 from crewai import Agent, Crew, LLM, Process, Task
 
 from src.config import get_api_key
@@ -7,6 +9,31 @@ from src.crewai_tools_local import (
     SearchLocalPapersTool,
 )
 from src.evaluation import validate_evidence_ids
+
+
+def _format_conversation_history(
+    conversation_history: list[dict[str, Any]] | None,
+) -> str:
+    """Format previous messages for the research agents."""
+    if not conversation_history:
+        return "No previous conversation is available."
+
+    formatted_messages = []
+
+    for message in conversation_history:
+        role = message.get("role", "unknown")
+        content = str(message.get("content", "")).strip()
+
+        if role not in {"user", "assistant"} or not content:
+            continue
+
+        label = "User" if role == "user" else "Assistant"
+        formatted_messages.append(f"{label}: {content}")
+
+    if not formatted_messages:
+        return "No previous conversation is available."
+
+    return "\n\n".join(formatted_messages)
 
 
 def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
@@ -21,7 +48,7 @@ def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
         max_tokens=1200,
     )
 
-    # Shared evidence store: both tools add their retrieved records here.
+    # Both search tools write to the same evidence store.
     evidence_store: list[dict] = []
 
     local_search_tool = SearchLocalPapersTool(
@@ -32,18 +59,20 @@ def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
         evidence_store=evidence_store
     )
 
-    # Agent 1: retrieve evidence from both sources.
     retriever = Agent(
         role="Research Paper Retriever",
         goal=(
             "Retrieve relevant research papers from both the local dataset "
-            "and OpenAlex. Use both search tools, preserve exact evidence "
-            "IDs and metadata, and never invent records or citations."
+            "and OpenAlex. Interpret follow-up questions using the supplied "
+            "conversation context, and search for evidence relevant to the "
+            "current question. Preserve exact evidence IDs and metadata."
         ),
         backstory=(
             "You are a careful academic research assistant. You distinguish "
             "local sample records from academic records returned by OpenAlex. "
-            "You report only information actually returned by your tools."
+            "You use conversation history only to understand references and "
+            "intent; previous assistant messages are not proof of research "
+            "claims. You report only information actually returned by tools."
         ),
         llm=llm,
         tools=[local_search_tool, academic_search_tool],
@@ -52,17 +81,19 @@ def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
         allow_delegation=False,
     )
 
-    # Agent 2: synthesize only the evidence retrieved by Agent 1.
     analyst = Agent(
         role="Research Analyst",
         goal=(
-            "Produce a concise, evidence-grounded research overview using "
-            "the records retrieved by the Research Paper Retriever."
+            "Produce a concise, evidence-grounded answer to the current "
+            "question. Use conversation context to resolve references and "
+            "maintain continuity, but base research claims on retrieved "
+            "evidence."
         ),
         backstory=(
             "You synthesize research evidence clearly. You distinguish "
             "bibliographic metadata, abstract-level evidence, and findings "
-            "that would require reading the full paper."
+            "that would require reading the full paper. You do not treat "
+            "previous conversation messages as independently verified facts."
         ),
         llm=llm,
         verbose=True,
@@ -70,24 +101,33 @@ def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
         allow_delegation=False,
     )
 
-    # Task 1: explicitly require calls to BOTH tools.
     retrieve_task = Task(
         description=(
-            "Research the following topic: '{topic}'.\n\n"
+            "CURRENT USER QUESTION:\n"
+            "{topic}\n\n"
+            "PREVIOUS CONVERSATION (context only):\n"
+            "{conversation_context}\n\n"
+            "Interpret the current question using the previous conversation "
+            "when necessary. For example, if the user says 'explain the "
+            "second paper', identify which paper they mean from the previous "
+            "messages, then search for that paper using its title or other "
+            "identifying information. Do not treat prior assistant answers "
+            "as verified evidence.\n\n"
             "You MUST perform both of these actions:\n"
-            "1. Call the local research dataset search tool using the topic.\n"
-            "2. Call the OpenAlex academic search tool using the same topic.\n\n"
-            "Combine the records returned by both tools. Do not skip either "
-            "source just because the first source returns results.\n\n"
-            "For every retrieved paper, preserve its exact evidence ID and "
-            "all available metadata, including title, authors, year, DOI, "
-            "URL, abstract, and source. Do not invent missing fields.\n\n"
+            "1. Call the local research dataset search tool.\n"
+            "2. Call the OpenAlex academic search tool.\n\n"
+            "Use search queries that reflect the user's intended question, "
+            "not just isolated words from the latest message. When a "
+            "follow-up refers to a specific paper, search for that paper "
+            "or a closely relevant record. Do not invent search results.\n\n"
+            "Combine the records returned by both tools. Preserve each "
+            "record's exact evidence ID and all available metadata, "
+            "including title, authors, year, DOI, URL, abstract, and source. "
+            "Do not invent missing fields.\n\n"
             "Clearly distinguish local dataset records from OpenAlex "
             "records. If either tool fails or returns no results, report "
-            "that explicitly. Do not claim that a search succeeded unless "
-            "the tool returned results.\n\n"
-            "Return the retrieved evidence in a structured, readable format "
-            "for the Research Analyst."
+            "that explicitly. Return the retrieved evidence in a structured, "
+            "readable format for the Research Analyst."
         ),
         expected_output=(
             "A combined list of relevant local and OpenAlex records, "
@@ -97,25 +137,31 @@ def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
         agent=retriever,
     )
 
-    # Task 2: cite exact IDs and avoid unsupported conclusions.
     analyze_task = Task(
         description=(
-            "Answer the user's research topic: '{topic}', using the "
-            "retrieval task's output as your evidence.\n\n"
-            "Synthesize the relevant records from both the local dataset "
-            "and OpenAlex when available. Cite each discussed paper using "
-            "its exact evidence ID in square brackets, such as [P001] or "
+            "CURRENT USER QUESTION:\n"
+            "{topic}\n\n"
+            "PREVIOUS CONVERSATION (context only):\n"
+            "{conversation_context}\n\n"
+            "Answer the current question directly. Use previous messages to "
+            "resolve references, understand follow-up requests, and avoid "
+            "unnecessary repetition. The latest user question takes "
+            "priority if it changes the subject or corrects earlier context.\n\n"
+            "Use the retrieval task's output as your research evidence. "
+            "Synthesize relevant records from the local dataset and OpenAlex "
+            "when available. Cite every discussed research paper using its "
+            "exact evidence ID in square brackets, such as [P001] or "
             "[OA-W123456789]. Never change, shorten, or invent an ID.\n\n"
-            "Identify the source of each paper. Use only metadata that was "
-            "actually retrieved. Distinguish information stated in an "
-            "abstract from conclusions requiring access to the full text.\n\n"
-            "Do not invent titles, authors, years, DOIs, findings, or "
-            "citations. If one source returns no records, mention that "
-            "limitation. Do not imply that the local sample dataset "
-            "represents all published research."
+            "Use only metadata that was actually retrieved. Distinguish "
+            "information stated in an abstract from conclusions requiring "
+            "access to the full text. Do not invent titles, authors, years, "
+            "DOIs, findings, or citations.\n\n"
+            "If the requested paper cannot be identified or retrieved, "
+            "state that limitation rather than guessing. Do not imply that "
+            "the local sample dataset represents all published research."
         ),
         expected_output=(
-            "A concise research summary with evidence-based observations, "
+            "A concise, context-aware answer with evidence-based observations, "
             "exact evidence-ID citations, source distinctions, and clear "
             "limitations where appropriate."
         ),
@@ -133,15 +179,29 @@ def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
     return crew, evidence_store
 
 
-def run_research_workflow(topic: str, model_id: str) -> str:
-    """Run the research workflow and flag citations absent from retrieved evidence."""
+def run_research_workflow(
+    topic: str,
+    model_id: str,
+    conversation_history: list[dict[str, Any]] | None = None,
+) -> str:
+    """Run research using the current question and previous chat messages."""
 
     if not topic.strip():
         raise ValueError("The research topic must not be empty.")
 
+    conversation_context = _format_conversation_history(
+        conversation_history
+    )
+
     crew, evidence_store = create_research_crew(model_id)
 
-    result = crew.kickoff(inputs={"topic": topic})
+    result = crew.kickoff(
+        inputs={
+            "topic": topic,
+            "conversation_context": conversation_context,
+        }
+    )
+
     answer = str(result)
 
     invalid_ids = validate_evidence_ids(answer, evidence_store)
@@ -163,16 +223,3 @@ def run_research_workflow(topic: str, model_id: str) -> str:
         )
 
     return answer
-
-
-# if __name__ == "__main__":
-#     topic = input("Research topic: ").strip()
-
-#     # Replace this with the model ID selected in your Streamlit interface.
-#     model_id = "nvidia/nemotron-3-ultra-550b-a55b:free"
-
-#     try:
-#         print("\nResearch summary:\n")
-#         print(run_research_workflow(topic, model_id))
-#     except Exception as error:
-#         print(f"\nWorkflow failed: {error}")
