@@ -110,3 +110,40 @@ def test_search_tool_does_not_duplicate_evidence_ids(monkeypatch):
 
     assert len(evidence_store) == 1
     assert evidence_store[0]["id"] == "P1"
+
+
+from src.crewai_tools_local import SearchAcademicPapersTool
+
+
+def test_academic_search_records_evidence(monkeypatch):
+    from src import crewai_tools_local
+
+    fake_papers = [
+        {
+            "id": "OA-W123",
+            "title": "Example Code Documentation Study",
+            "authors": ["Jane Doe"],
+            "year": 2025,
+            "doi": "https://doi.org/10.1234/example",
+            "url": "https://example.org/paper",
+            "abstract": "An example abstract.",
+            "source": "OpenAlex",
+            "is_open_access": True,
+        }
+    ]
+
+    monkeypatch.setattr(
+        crewai_tools_local,
+        "search_academic_papers",
+        lambda topic, limit=5: fake_papers,
+    )
+
+    evidence_store = []
+    tool = SearchAcademicPapersTool()
+    tool._evidence_store = evidence_store
+
+    result = tool._run("code documentation")
+
+    assert "OA-W123" in result
+    assert "Example Code Documentation Study" in result
+    assert evidence_store == fake_papers

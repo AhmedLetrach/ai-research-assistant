@@ -22,10 +22,13 @@ def test_workflow_passes_topic_to_crew(monkeypatch):
     monkeypatch.setattr(
     crew_workflow,
     "create_research_crew",
-    lambda: (fake_crew, fake_crew.evidence_store),
+    lambda model_id: (fake_crew, fake_crew.evidence_store),
 )
 
-    result = crew_workflow.run_research_workflow("code documentation")
+    result = crew_workflow.run_research_workflow(
+    "code documentation",
+    "test-model",
+)
 
     assert fake_crew.inputs == {"topic": "code documentation"}
     assert "[P1]" in result
@@ -34,7 +37,7 @@ def test_workflow_passes_topic_to_crew(monkeypatch):
 
 def test_workflow_rejects_blank_topic():
     with pytest.raises(ValueError, match="topic must not be empty"):
-        crew_workflow.run_research_workflow("   ")
+        crew_workflow.run_research_workflow("   ", "test-model")
 
 
 def test_workflow_warns_about_unretrieved_citations(monkeypatch):
@@ -49,10 +52,13 @@ def test_workflow_warns_about_unretrieved_citations(monkeypatch):
     monkeypatch.setattr(
     crew_workflow,
     "create_research_crew",
-    lambda: (fake_crew, fake_crew.evidence_store),
+    lambda model_id: (fake_crew, fake_crew.evidence_store),
 )
 
-    result = crew_workflow.run_research_workflow("code documentation")
+    result = crew_workflow.run_research_workflow(
+    "code documentation",
+    "test-model",
+)
 
     assert "[P99]" in result
     assert "validation warning" in result.lower()

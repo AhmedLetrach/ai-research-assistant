@@ -31,8 +31,9 @@ selected_model = st.sidebar.selectbox(
 )
 
 st.sidebar.info(
-    "Paid model choices are placeholders for now. "
-    "We'll replace them with verified OpenRouter model IDs."
+    "This research assistant uses a multi-agent workflow to search for academic papers, analyze their content, and provide a summary of findings."
+    "It retrieves evidence from both a local dataset and OpenAlex, and flags any citations that were not found in the retrieved evidence."
+    "Use the settings in the sidebar to select your preferred AI model and adjust other parameters as needed."
 )
 
 topic = st.text_area(
