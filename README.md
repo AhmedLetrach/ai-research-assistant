@@ -7,9 +7,9 @@ tool calling, CrewAI, and Model Context Protocol (MCP).
 
 - [x] Initial project structure
 - [x] Sample paper dataset
-- [ ] Local paper search
-- [ ] LLM API integration
-- [ ] Tool calling
-- [ ] CrewAI workflow
-- [ ] MCP server
-- [ ] Tests and documentation
+- [x] Local paper search
+- [x] LLM API integration
+- [x] Tool calling
+- [x] CrewAI workflow
+- [x] MCP server
+- [x] Tests and documentation
