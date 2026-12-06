@@ -32,9 +32,10 @@ def test_workflow_passes_topic_to_crew(monkeypatch):
     )
 
     assert fake_crew.inputs == {
-        "topic": "code documentation",
-        "conversation_context": "No previous conversation is available.",
-    }
+    "topic": "code documentation",
+    "conversation_context": "No previous conversation is available.",
+    "local_pdf_context": "No local PDF evidence was supplied.",
+}
 
 
 def test_workflow_rejects_blank_topic():
@@ -88,9 +89,10 @@ def test_workflow_passes_conversation_history_to_crew(monkeypatch):
     )
 
     assert fake_crew.inputs == {
-        "topic": "Explain the second paper",
-        "conversation_context": (
-            "User: Find papers about code documentation.\n\n"
-            "Assistant: I found two relevant papers."
-        ),
-    }
+    "topic": "Explain the second paper",
+    "conversation_context": (
+        "User: Find papers about code documentation.\n\n"
+        "Assistant: I found two relevant papers."
+    ),
+    "local_pdf_context": "No local PDF evidence was supplied.",
+}

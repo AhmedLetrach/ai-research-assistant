@@ -36,8 +36,39 @@ def _format_conversation_history(
     return "\n\n".join(formatted_messages)
 
 
-def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
-    """Build a sequential research workflow using local data and OpenAlex."""
+def _format_local_pdf_evidence(
+    evidence: list[dict[str, Any]] | None,
+) -> str:
+    """Format retrieved PDF passages for the research analyst."""
+    if not evidence:
+        return "No local PDF evidence was supplied."
+
+    formatted_passages = []
+
+    for index, item in enumerate(evidence, start=1):
+        filename = item.get("filename", "Unknown PDF")
+        page_number = item.get("page_number", "?")
+        text = str(item.get("text", "")).strip()
+
+        if not text:
+            continue
+
+        formatted_passages.append(
+            f"Passage {index}\n"
+            f"Source: {filename}, page {page_number}\n"
+            f"Evidence: {text}"
+        )
+
+    if not formatted_passages:
+        return "No usable local PDF passages were supplied."
+
+    return "\n\n---\n\n".join(formatted_passages)
+
+
+def create_research_crew(
+    model_id: str,
+) -> tuple[Crew, list[dict]]:
+    """Build a sequential workflow using the local dataset and OpenAlex."""
 
     llm = LLM(
         model=model_id,
@@ -48,7 +79,7 @@ def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
         max_tokens=1200,
     )
 
-    # Both search tools write to the same evidence store.
+    # Both academic search tools write to the same evidence store.
     evidence_store: list[dict] = []
 
     local_search_tool = SearchLocalPapersTool(
@@ -143,27 +174,40 @@ def create_research_crew(model_id: str) -> tuple[Crew, list[dict]]:
             "{topic}\n\n"
             "PREVIOUS CONVERSATION (context only):\n"
             "{conversation_context}\n\n"
+            "LOCAL PDF EVIDENCE:\n"
+            "{local_pdf_context}\n\n"
+            "Treat local PDF passages as additional research evidence "
+            "when supplied. The passages were retrieved from documents "
+            "indexed locally. Their contents are evidence from those "
+            "documents, not independently verified facts.\n\n"
+            "When using a PDF passage, cite it using its exact filename "
+            "and page number in this format: "
+            "[PDF: filename.pdf, p. 3]. Never invent a filename, page "
+            "number, quotation, or document finding. If no PDF evidence "
+            "was supplied, do not imply that local PDFs were searched.\n\n"
             "Answer the current question directly. Use previous messages to "
             "resolve references, understand follow-up requests, and avoid "
             "unnecessary repetition. The latest user question takes "
             "priority if it changes the subject or corrects earlier context.\n\n"
-            "Use the retrieval task's output as your research evidence. "
-            "Synthesize relevant records from the local dataset and OpenAlex "
-            "when available. Cite every discussed research paper using its "
-            "exact evidence ID in square brackets, such as [P001] or "
-            "[OA-W123456789]. Never change, shorten, or invent an ID.\n\n"
+            "Use the retrieval task's output as your academic research "
+            "evidence. Synthesize relevant records from the local dataset "
+            "and OpenAlex when available. Cite every discussed academic "
+            "paper using its exact evidence ID in square brackets, such as "
+            "[P001] or [OA-W123456789]. Never change, shorten, or invent "
+            "an ID.\n\n"
             "Use only metadata that was actually retrieved. Distinguish "
             "information stated in an abstract from conclusions requiring "
-            "access to the full text. Do not invent titles, authors, years, "
+            "access to the full paper. Do not invent titles, authors, years, "
             "DOIs, findings, or citations.\n\n"
-            "If the requested paper cannot be identified or retrieved, "
-            "state that limitation rather than guessing. Do not imply that "
-            "the local sample dataset represents all published research."
+            "If academic evidence is insufficient, say so. Do not present "
+            "PDF evidence as an academic search result, and do not imply "
+            "that the local sample dataset represents all published research."
         ),
         expected_output=(
-            "A concise, context-aware answer with evidence-based observations, "
-            "exact evidence-ID citations, source distinctions, and clear "
-            "limitations where appropriate."
+            "A concise, context-aware answer grounded in retrieved academic "
+            "records and, when supplied, local PDF passages. Preserve exact "
+            "academic evidence IDs and PDF filename/page references. "
+            "Distinguish sources and clearly state relevant limitations."
         ),
         agent=analyst,
         context=[retrieve_task],
@@ -183,14 +227,23 @@ def run_research_workflow(
     topic: str,
     model_id: str,
     conversation_history: list[dict[str, Any]] | None = None,
+    local_pdf_evidence: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Run research using the current question and previous chat messages."""
+    """
+    Run academic research with optional locally retrieved PDF evidence.
 
+    PDF retrieval is performed by the caller. This function only formats
+    the supplied passages and makes them available to the research analyst.
+    """
     if not topic.strip():
         raise ValueError("The research topic must not be empty.")
 
     conversation_context = _format_conversation_history(
         conversation_history
+    )
+
+    local_pdf_context = _format_local_pdf_evidence(
+        local_pdf_evidence
     )
 
     crew, evidence_store = create_research_crew(model_id)
@@ -199,6 +252,7 @@ def run_research_workflow(
         inputs={
             "topic": topic,
             "conversation_context": conversation_context,
+            "local_pdf_context": local_pdf_context,
         }
     )
 
