@@ -7,7 +7,8 @@ from pathlib import Path
 import streamlit as st
 
 from src.chat_history import ChatHistory
-from src.crew_workflow import run_research_workflow
+from src.pdf_rag.multi_collection_retriever import MultiCollectionRetriever
+from src.research_orchestrator import ResearchOrchestrator
 from src.pdf_rag.pipeline import PDFRAGPipeline
 
 
@@ -58,6 +59,15 @@ if "pdf_rag_pipeline" not in st.session_state:
     st.session_state.pdf_rag_pipeline = PDFRAGPipeline()
 
 pdf_pipeline = st.session_state.pdf_rag_pipeline
+
+if "research_orchestrator" not in st.session_state:
+    st.session_state.research_orchestrator = ResearchOrchestrator(
+        local_retriever=MultiCollectionRetriever(pipeline=pdf_pipeline)
+    )
+research_orchestrator = st.session_state.research_orchestrator
+
+if "research_results" not in st.session_state:
+    st.session_state.research_results = {}
 
 
 # --------------------------------------------------
@@ -110,6 +120,10 @@ def display_pdf_evidence(evidence):
         score = item.get("similarity_score")
 
         title = f"{index}. {filename} — page {page_number}"
+
+        collection_name = item.get("collection_name")
+        if collection_name:
+            title += f" · {collection_name}"
 
         if score is not None:
             title += f" · similarity {score:.3f}"
@@ -222,80 +236,110 @@ for conversation in conversations:
 # --------------------------------------------------
 
 chat_tab, pdf_tab = st.tabs(
-    ["💬 Academic Research Chat", "📚 PDF Research Workspace"]
+    ["💬 Research Chat", "📚 PDF Research Workspace"]
 )
 
 
 # ==================================================
-# TAB 1 — Existing academic research assistant
+# TAB 1 — Unified research assistant
 # ==================================================
 
 with chat_tab:
     conversation_id = st.session_state.current_conversation_id
-
-    current_conversation = chat_history.get_conversation(
-        conversation_id
-    )
-
+    current_conversation = chat_history.get_conversation(conversation_id)
     st.subheader(current_conversation["title"])
+    st.markdown("#### Research sources")
+    st.caption("Academic research uses OpenAlex and the local sample dataset. Questions are processed remotely.")
 
-    messages = chat_history.get_messages(conversation_id)
-
-    if not messages:
-        st.info(
-            "Start a research conversation by entering a question "
-            "below. Your messages will be saved automatically."
+    use_local_files = st.toggle(
+        "Use my local files", value=False,
+        key=f"use_local_files_{conversation_id}",
+        help="Search all saved PDF collections alongside academic sources.",
+    )
+    allow_remote = False
+    top_k = 5
+    if use_local_files:
+        collections = pdf_pipeline.collection_manager.list_collections()
+        document_count = sum(len(c.get("documents", [])) for c in collections)
+        st.caption(f"{len(collections)} saved collection(s) · {document_count} PDF(s)")
+        if not collections:
+            st.info("No saved PDF collections. Create one in the PDF workspace.")
+        with st.expander("Retrieval settings"):
+            top_k = st.slider("Maximum PDF passages", 1, 10, 5,
+                              key=f"research_top_k_{conversation_id}")
+        st.warning(
+            "Retrieval runs locally. Your question, selected PDF passages "
+            "and conversation history may be sent to OpenRouter and its "
+            "model provider. Academic search queries may be sent to OpenAlex."
         )
+        allow_remote = st.checkbox(
+            "I authorize remote processing of selected PDF passages and conversation context.",
+            value=False,
+            key=f"research_consent_{conversation_id}_{st.session_state.selected_model_label}",
+        )
+        if not allow_remote:
+            st.info("Consent is required before submitting a hybrid request.")
+    else:
+        st.caption("Academic mode: saved PDFs are not searched and potentially private history is excluded.")
 
+    st.divider()
+    messages = chat_history.get_messages(conversation_id)
+    if not messages:
+        st.info("Start a research conversation by entering a question below.")
     for message in messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+            if message["role"] == "assistant":
+                saved_result = st.session_state.research_results.get(message["id"])
+                if saved_result:
+                    metadata = saved_result["metadata"]
+                    st.caption(
+                        f"Research mode: {metadata['research_mode']} · "
+                        f"PDF passages: {metadata['local_pdf_evidence_count']}"
+                    )
+                    for warning in saved_result["warnings"]:
+                        st.warning(warning)
+                    if saved_result["local_pdf_evidence"]:
+                        display_pdf_evidence(saved_result["local_pdf_evidence"])
 
     prompt = st.chat_input(
-        "Ask a research question...",
-        key="academic_research_prompt",
+        "Ask a research question...", key="academic_research_prompt",
+        disabled=use_local_files and not allow_remote,
     )
-
     if prompt and prompt.strip():
-        conversation_history = chat_history.get_messages(
-            conversation_id
+        conversation_history = chat_history.get_messages(conversation_id)
+        # Conservatively propagate private provenance across subsequent turns.
+        private_context = use_local_files or any(
+            m.get("contains_private_context", True) is not False
+            for m in conversation_history
         )
-
         chat_history.add_message(
-            conversation_id=conversation_id,
-            role="user",
-            content=prompt,
+            conversation_id=conversation_id, role="user", content=prompt,
+            contains_private_context=private_context,
         )
-
-        model_id = get_model_id(
-            st.session_state.selected_model_label
-        )
-
-        with st.spinner(
-            "Researching your question using conversation context..."
-        ):
+        model_id = get_model_id(st.session_state.selected_model_label)
+        research_result = None
+        with st.spinner("Searching academic sources and local PDFs..." if use_local_files
+                        else "Searching academic sources..."):
             try:
-                answer = run_research_workflow(
-                    topic=prompt,
-                    model_id=model_id,
+                research_result = research_orchestrator.run(
+                    question=prompt, model_id=model_id,
                     conversation_history=conversation_history,
+                    use_local_files=use_local_files, allow_remote=allow_remote,
+                    top_k=top_k,
                 )
-
+                answer = str(research_result["workflow_result"])
+            except PermissionError:
+                answer = "Remote processing consent is required to use local PDF evidence."
             except Exception:
-                logging.exception("The research workflow failed.")
-
-                answer = (
-                    "I couldn't complete this research request. "
-                    "Please try again. If the problem continues, "
-                    "check the application logs."
-                )
-
-        chat_history.add_message(
-            conversation_id=conversation_id,
-            role="assistant",
-            content=answer,
+                logging.error("The research workflow failed.")
+                answer = "I couldn't complete this research request. Please try again."
+        assistant_message_id = chat_history.add_message(
+            conversation_id=conversation_id, role="assistant", content=answer,
+            contains_private_context=private_context,
         )
-
+        if research_result is not None:
+            st.session_state.research_results[assistant_message_id] = research_result
         st.rerun()
 
 

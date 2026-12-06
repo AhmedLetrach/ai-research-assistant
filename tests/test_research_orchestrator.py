@@ -159,6 +159,7 @@ def test_handles_empty_local_evidence(
     )
 
 
+
 def test_preserves_conversation_history(
     orchestrator,
     workflow_runner,
@@ -167,10 +168,12 @@ def test_preserves_conversation_history(
         {
             "role": "user",
             "content": "Explain RAG.",
+            "contains_private_context": False,
         },
         {
             "role": "assistant",
             "content": "RAG combines retrieval and generation.",
+            "contains_private_context": False,
         },
     ]
 

@@ -61,6 +61,24 @@ class ChatHistory:
                 )
                 """
             )
+            
+            # Migrate existing databases without deleting messages.
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(messages)"
+                ).fetchall()
+            }
+
+            if "contains_private_context" not in columns:
+                connection.execute(
+                    """
+                    ALTER TABLE messages
+                    ADD COLUMN contains_private_context
+                    INTEGER NOT NULL DEFAULT 1
+                    CHECK (contains_private_context IN (0, 1))
+                    """
+                )
 
             connection.execute(
                 """
@@ -150,18 +168,18 @@ class ChatHistory:
                     f"Conversation {conversation_id} does not exist."
                 )
 
-    def add_message(
-        self,
-        conversation_id: int,
-        role: str,
-        content: str,
-    ) -> int:
+    def add_message(self, conversation_id: int, role: str, content: str, contains_private_context: bool = False,) -> int:
         """Save a user or assistant message and return its ID."""
         if role not in {"user", "assistant"}:
             raise ValueError("Role must be 'user' or 'assistant'.")
 
         if not content.strip():
             raise ValueError("Message content cannot be empty.")
+
+        if not isinstance(contains_private_context, bool):
+            raise ValueError(
+                "contains_private_context must be a boolean."
+    )
 
         now = _utc_now()
 
@@ -176,15 +194,27 @@ class ChatHistory:
                     f"Conversation {conversation_id} does not exist."
                 )
 
+            
             cursor = connection.execute(
                 """
                 INSERT INTO messages (
-                    conversation_id, role, content, created_at
+                    conversation_id,
+                    role,
+                    content,
+                    created_at,
+                    contains_private_context
                 )
-                VALUES (?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (conversation_id, role, content, now),
+                (
+                    conversation_id,
+                    role,
+                    content,
+                    now,
+                    int(contains_private_context),
+                ),
             )
+
 
             # Use the first user message as the initial chat title.
             if (
@@ -212,15 +242,23 @@ class ChatHistory:
 
             return int(cursor.lastrowid)
 
+    
     def get_messages(
         self,
         conversation_id: int,
     ) -> list[dict[str, Any]]:
-        """Return a conversation's messages in chronological order."""
+        """Return messages with their privacy provenance."""
+
         with self._connect() as connection:
             rows = connection.execute(
                 """
-                SELECT id, conversation_id, role, content, created_at
+                SELECT
+                    id,
+                    conversation_id,
+                    role,
+                    content,
+                    created_at,
+                    contains_private_context
                 FROM messages
                 WHERE conversation_id = ?
                 ORDER BY id ASC
@@ -228,4 +266,14 @@ class ChatHistory:
                 (conversation_id,),
             ).fetchall()
 
-        return [dict(row) for row in rows]
+        messages = []
+
+        for row in rows:
+            message = dict(row)
+            message["contains_private_context"] = bool(
+                message["contains_private_context"]
+            )
+            messages.append(message)
+
+        return messages
+
