@@ -1,26 +1,88 @@
+
+# ==========================================
 # Python
+# ==========================================
 __pycache__/
 *.py[cod]
+*.egg-info/
+build/
+dist/
 
+# ==========================================
 # Virtual environments
+# ==========================================
 venv/
-venv\
 .venv/
 env/
+.venv-*/
 *.venv/
 
+# ==========================================
 # Environment variables and secrets
+# ==========================================
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
 
-# Test and tooling caches
+# ==========================================
+# Testing and development tools
+# ==========================================
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
-# data
+# ==========================================
+# IDE and operating system
+# ==========================================
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+Thumbs.db
 
-data/research_assistant.db
-*.pdf
-*.json
-*.faiss
+# ==========================================
+# Local databases
+# ==========================================
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# ==========================================
+# PDF RAG runtime storage
+# ==========================================
+storage/pdf_rag/collections/*
+!storage/pdf_rag/collections/.gitkeep
+
+storage/pdf_rag/temporary/*
+!storage/pdf_rag/temporary/.gitkeep
+
+storage/pdf_rag/uploads/
+
+# ==========================================
+# Private documents and generated indexes
+# ==========================================
+*.pdf
+*.faiss
+
+# ==========================================
+# Models and local caches
+# ==========================================
+models/
+.cache/
+*.gguf
+*.safetensors
+
+# ==========================================
+# Logs and temporary files
+# ==========================================
+*.log
+*.tmp
+logs/
+installed_dependencies.txt
