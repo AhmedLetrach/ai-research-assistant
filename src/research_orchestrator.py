@@ -1,8 +1,22 @@
-from collections.abc import Callable
-from typing import Any
 
-from src.crew_workflow import run_research_workflow
-from src.pdf_rag.multi_collection_retriever import MultiCollectionRetriever
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.pdf_rag.multi_collection_retriever import (
+        MultiCollectionRetriever,
+    )
+
+
+def run_research_workflow(*args: Any, **kwargs: Any) -> Any:
+    """Load the CrewAI workflow only when research is requested."""
+    from src.crew_workflow import (
+        run_research_workflow as execute_workflow,
+    )
+
+    return execute_workflow(*args, **kwargs)
 
 
 def prepare_remote_history(
@@ -10,15 +24,19 @@ def prepare_remote_history(
     allow_private_context: bool = False,
 ) -> list[dict[str, Any]] | None:
     """Exclude history of unknown or private provenance without consent."""
+
     if not conversation_history:
         return conversation_history
+
     if allow_private_context is True:
         return conversation_history
+
     if any(
         message.get("contains_private_context", True) is not False
         for message in conversation_history
     ):
         return []
+
     return conversation_history
 
 
@@ -31,8 +49,10 @@ class ResearchOrchestrator:
         workflow_runner: Callable[..., Any] | None = None,
     ):
         self.local_retriever = local_retriever
+
         self.workflow_runner = (
-            workflow_runner if workflow_runner is not None
+            workflow_runner
+            if workflow_runner is not None
             else run_research_workflow
         )
 
@@ -47,42 +67,57 @@ class ResearchOrchestrator:
         min_score: float | None = None,
     ) -> dict[str, Any]:
         """Run academic research with optional local PDF evidence."""
+
         if not isinstance(question, str) or not question.strip():
             raise ValueError("question must be a non-empty string.")
+
         if not isinstance(model_id, str) or not model_id.strip():
             raise ValueError("model_id must be a non-empty string.")
+
         if not isinstance(use_local_files, bool):
             raise ValueError("use_local_files must be a boolean.")
+
         if not isinstance(allow_remote, bool):
             raise ValueError("allow_remote must be a boolean.")
 
         question = question.strip()
         model_id = model_id.strip()
+
         local_evidence = []
         warnings = []
 
+        # Enforce remote processing consent before PDF retrieval.
         if use_local_files and not allow_remote:
             raise PermissionError(
                 "Remote processing consent is required "
                 "to include local PDF evidence."
             )
 
+        # Retrieve local evidence only when explicitly requested.
         if use_local_files:
             if self.local_retriever is None:
-                raise RuntimeError("Local PDF retrieval is not configured.")
+                raise RuntimeError(
+                    "Local PDF retrieval is not configured."
+                )
+
             local_evidence = self.local_retriever.retrieve(
-                query=question, top_k=top_k, min_score=min_score,
+                query=question,
+                top_k=top_k,
+                min_score=min_score,
             )
+
             if not local_evidence:
                 warnings.append(
                     "No local PDF evidence was retrieved. "
                     "Continuing with academic research only."
                 )
 
+        # Protect private conversation history.
         safe_history = prepare_remote_history(
             conversation_history=conversation_history,
             allow_private_context=use_local_files and allow_remote,
         )
+
         if conversation_history and not safe_history:
             warnings.append(
                 "Previous conversation context was excluded because it "
@@ -90,12 +125,15 @@ class ResearchOrchestrator:
                 "will be processed independently."
             )
 
+        # Heavy workflow dependencies are loaded only at this point
+        # when using the default workflow runner.
         workflow_result = self.workflow_runner(
             topic=question,
             model_id=model_id,
             conversation_history=safe_history,
             local_pdf_evidence=local_evidence,
         )
+
         return {
             "workflow_result": workflow_result,
             "local_pdf_evidence": local_evidence,
@@ -104,7 +142,11 @@ class ResearchOrchestrator:
                 "model_id": model_id,
                 "use_local_files": use_local_files,
                 "local_pdf_evidence_count": len(local_evidence),
-                "remote_pdf_processing_authorized": use_local_files and allow_remote,
-                "research_mode": "hybrid" if local_evidence else "academic",
+                "remote_pdf_processing_authorized": (
+                    use_local_files and allow_remote
+                ),
+                "research_mode": (
+                    "hybrid" if local_evidence else "academic"
+                ),
             },
         }
