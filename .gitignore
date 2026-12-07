@@ -86,3 +86,12 @@ models/
 *.tmp
 logs/
 installed_dependencies.txt
+
+# Rust build artifacts
+/rust_engine/target/
+
+# Native Python extensions
+*.pyd
+*.so
+*.dylib
+*.whl
