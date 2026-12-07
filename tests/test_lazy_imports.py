@@ -42,6 +42,20 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
                 "src.pdf_rag.pipeline",
             ],
         ),
+        (
+            "src.pdf_rag.pipeline",
+            [
+                "torch",
+                "sentence_transformers",
+                "numpy",
+                "faiss",
+                "pymupdf",
+                "openai",
+                "src.pdf_rag.pdf_loader",
+                "src.pdf_rag.answer_generator",
+                "src.pdf_rag.vector_store",
+            ],
+        ),
     ],
 )
 def test_module_does_not_load_heavy_dependencies(

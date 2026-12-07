@@ -1,17 +1,28 @@
+from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Sequence
-from uuid import uuid4
+from typing import Any, Callable, Sequence, TYPE_CHECKING
 
-from src.pdf_rag.answer_generator import PDFAnswerGenerator
 from src.pdf_rag.citations import validate_citations
 from src.pdf_rag.chunker import chunk_document
 from src.pdf_rag.collection_manager import CollectionManager
 from src.pdf_rag.embeddings import LocalEmbeddingModel
-from src.pdf_rag.pdf_loader import load_pdf
-from src.pdf_rag.retriever import PDFRetriever
-from src.pdf_rag.vector_store import FaissVectorStore
+
+if TYPE_CHECKING:
+    from src.pdf_rag.vector_store import FaissVectorStore
+
+
+def load_pdf(*args, **kwargs):
+    from src.pdf_rag.pdf_loader import load_pdf as loader
+
+    return loader(*args, **kwargs)
+
+
+def PDFAnswerGenerator(*args, **kwargs):
+    from src.pdf_rag.answer_generator import PDFAnswerGenerator as generator
+
+    return generator(*args, **kwargs)
 
 
 @dataclass
@@ -110,6 +121,7 @@ class PDFRAGPipeline:
         chunks: list[dict[str, Any]],
     ) -> FaissVectorStore:
         """Create a local FAISS index from text chunks."""
+        from src.pdf_rag.vector_store import FaissVectorStore
         if not chunks:
             raise ValueError("Cannot build an index without text chunks.")
 
@@ -189,6 +201,7 @@ class PDFRAGPipeline:
         pdf_paths: Sequence[str | Path],
     ) -> dict[str, Any]:
         """Add PDFs to an existing collection and update its index."""
+        from src.pdf_rag.vector_store import FaissVectorStore
         metadata = self.collection_manager.get_collection(collection_id)
         collection_path = (
             self.collection_manager.collections_dir / collection_id
@@ -238,6 +251,7 @@ class PDFRAGPipeline:
 
     def open_collection(self, collection_id: str) -> PDFRAGSession:
         """Load a saved collection index for querying."""
+        from src.pdf_rag.vector_store import FaissVectorStore
         metadata = self.collection_manager.get_collection(collection_id)
         store_path = (
             self.collection_manager.collections_dir
@@ -282,7 +296,7 @@ class PDFRAGPipeline:
                 raise ValueError(
                     "model_id is required for online answer generation."
                 )
-
+        from src.pdf_rag.retriever import PDFRetriever
         retriever = PDFRetriever(
             vector_store=session.vector_store,
             embedding_model=self.embedding_model,
