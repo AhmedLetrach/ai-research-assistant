@@ -7,6 +7,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.chat_history import ChatHistory
+from src.pdf_rag.lexical_retriever import rust_engine_available
 from src.pdf_rag.multi_collection_retriever import MultiCollectionRetriever
 from src.research_orchestrator import ResearchOrchestrator
 from src.pdf_rag.pipeline import PDFRAGPipeline
@@ -104,31 +105,40 @@ def save_uploaded_pdfs(uploaded_files, destination: Path):
 
 
 def display_pdf_evidence(evidence):
-    """Display retrieved passages with source and similarity details."""
+    """Display retrieved passages and their ranking scores."""
     if not evidence:
         st.info("No passages are available to display.")
         return
 
     st.subheader("Retrieved evidence")
-    st.caption(
-        "These are the passages retrieved locally for your question."
-    )
+    st.caption("These passages were retrieved locally for your question.")
 
     for index, item in enumerate(evidence, start=1):
         filename = item.get("filename", "Unknown PDF")
         page_number = item.get("page_number", "?")
-        score = item.get("similarity_score")
-
         title = f"{index}. {filename} — page {page_number}"
-
         collection_name = item.get("collection_name")
         if collection_name:
             title += f" · {collection_name}"
 
-        if score is not None:
-            title += f" · similarity {score:.3f}"
+        if item.get("rrf_score") is not None:
+            title += f" · RRF {item['rrf_score']:.4f}"
+        elif item.get("bm25_score") is not None:
+            title += f" · BM25 {item['bm25_score']:.3f}"
+        elif item.get("similarity_score") is not None:
+            title += f" · similarity {item['similarity_score']:.3f}"
 
         with st.expander(title):
+            method = item.get("retrieval_method", "semantic")
+            st.caption(f"Retrieval method: {method}")
+            if method == "hybrid":
+                scores = []
+                if item.get("similarity_score") is not None:
+                    scores.append(f"Cosine: {item['similarity_score']:.3f}")
+                if item.get("bm25_score") is not None:
+                    scores.append(f"BM25: {item['bm25_score']:.3f}")
+                if scores:
+                    st.caption(" · ".join(scores))
             st.markdown(item.get("text", ""))
 
 
@@ -258,6 +268,7 @@ with chat_tab:
     )
     allow_remote = False
     top_k = 5
+    retrieval_mode = "semantic"
     if use_local_files:
         collections = pdf_pipeline.collection_manager.list_collections()
         document_count = sum(len(c.get("documents", [])) for c in collections)
@@ -267,6 +278,26 @@ with chat_tab:
         with st.expander("Retrieval settings"):
             top_k = st.slider("Maximum PDF passages", 1, 10, 5,
                               key=f"research_top_k_{conversation_id}")
+            available_modes = ["semantic"]
+            if rust_engine_available():
+                available_modes.extend(["lexical", "hybrid"])
+            else:
+                st.caption("Install the optional Rust engine to enable lexical and hybrid retrieval.")
+
+            mode_key = f"retrieval_mode_{conversation_id}"
+            if st.session_state.get(mode_key, "semantic") not in available_modes:
+                st.session_state[mode_key] = "semantic"
+
+            retrieval_mode = st.selectbox(
+                "Retrieval method",
+                options=available_modes,
+                format_func=lambda mode: {
+                    "semantic": "Semantic — FAISS",
+                    "lexical": "Lexical — Rust BM25",
+                    "hybrid": "Hybrid — FAISS + BM25",
+                }[mode],
+                key=mode_key,
+            )
         st.warning(
             "Retrieval runs locally. Your question, selected PDF passages "
             "and conversation history may be sent to OpenRouter and its "
@@ -297,6 +328,8 @@ with chat_tab:
                         f"Research mode: {metadata['research_mode']} · "
                         f"PDF passages: {metadata['local_pdf_evidence_count']}"
                     )
+                    if metadata.get("retrieval_mode"):
+                        st.caption(f"PDF retrieval: {metadata['retrieval_mode']}")
                     for warning in saved_result["warnings"]:
                         st.warning(warning)
                     if saved_result["local_pdf_evidence"]:
@@ -327,6 +360,7 @@ with chat_tab:
                     conversation_history=conversation_history,
                     use_local_files=use_local_files, allow_remote=allow_remote,
                     top_k=top_k,
+                    retrieval_mode=retrieval_mode,
                 )
                 answer = str(research_result["workflow_result"])
             except PermissionError:

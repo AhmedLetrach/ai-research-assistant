@@ -120,6 +120,7 @@ class FaissVectorStore:
                 continue
 
             result = dict(self.chunks[int(index_position)])
+            result["chunk_position"] = int(index_position)
             result["similarity_score"] = float(score)
             results.append(result)
 
