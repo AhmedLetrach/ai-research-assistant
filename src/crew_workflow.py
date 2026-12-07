@@ -1,6 +1,12 @@
+import os
+import re
+
+
+os.environ["OTEL_SDK_DISABLED"] = "true"
+
 
 from typing import Any
-
+from src.pdf_rag.citations import validate_citations
 from crewai import Agent, Crew, LLM, Process, Task
 
 from src.config import get_api_key
@@ -107,7 +113,7 @@ def create_research_crew(
         ),
         llm=llm,
         tools=[local_search_tool, academic_search_tool],
-        verbose=True,
+        verbose=False,
         max_iter=5,
         allow_delegation=False,
     )
@@ -127,7 +133,7 @@ def create_research_crew(
             "previous conversation messages as independently verified facts."
         ),
         llm=llm,
-        verbose=True,
+        verbose=False,
         max_iter=3,
         allow_delegation=False,
     )
@@ -217,7 +223,7 @@ def create_research_crew(
         agents=[retriever, analyst],
         tasks=[retrieve_task, analyze_task],
         process=Process.sequential,
-        verbose=True,
+        verbose=False,
     )
 
     return crew, evidence_store
@@ -258,15 +264,22 @@ def run_research_workflow(
 
     answer = str(result)
 
-    invalid_ids = validate_evidence_ids(answer, evidence_store)
+    # Validate academic citations.
+    invalid_ids = validate_evidence_ids(
+        answer,
+        evidence_store,
+    )
 
     if invalid_ids:
         warning = (
             "\n\nEvidence validation warning: the answer cited IDs "
             "that were not recorded by the search tools: "
-            + ", ".join(f"[{paper_id}]" for paper_id in invalid_ids)
+            + ", ".join(
+                f"[{paper_id}]" for paper_id in invalid_ids
+            )
             + ". Treat these citations as unverified."
         )
+
         answer += warning
 
     if not evidence_store:
@@ -274,6 +287,36 @@ def run_research_workflow(
             "\n\nEvidence validation warning: no records were recorded "
             "in the shared evidence store. Check that both search tools "
             "ran successfully and that they use the shared evidence store."
+        )
+
+    # Validate PDF citations independently of academic evidence.
+    normalized_answer = re.sub(
+        r"\[PDF:\s*",
+        "[",
+        answer,
+        flags=re.IGNORECASE,
+    )
+
+    pdf_check = validate_citations(
+        normalized_answer,
+        local_pdf_evidence or [],
+    )
+
+    if pdf_check["invalid_citations"]:
+        answer += (
+            "\n\nPDF citation validation warning: "
+            "some cited PDF references do not match "
+            "the retrieved passages."
+        )
+
+    if (
+        local_pdf_evidence
+        and pdf_check["citation_count"] == 0
+    ):
+        answer += (
+            "\n\nPDF citation warning: local evidence "
+            "was supplied, but no recognizable PDF "
+            "citations were found."
         )
 
     return answer
