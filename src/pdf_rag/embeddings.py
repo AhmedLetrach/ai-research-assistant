@@ -1,8 +1,8 @@
 
-from typing import Sequence
+from typing import Sequence, TYPE_CHECKING
 
-import numpy as np
-from sentence_transformers import SentenceTransformer
+if TYPE_CHECKING:
+    import numpy as np
 
 
 DEFAULT_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
@@ -16,15 +16,17 @@ class LocalEmbeddingModel:
         self._model = None
 
     def _load_model(self) -> None:
-        """Load the model lazily, on the first embedding request."""
+        """Import and initialize the model only when required."""
         if self._model is None:
+            from sentence_transformers import SentenceTransformer
+
             self._model = SentenceTransformer(self.model_name)
 
     def embed_texts(
         self,
         texts: Sequence[str],
         normalize: bool = True,
-    ) -> np.ndarray:
+    ) -> "np.ndarray":
         """
         Convert texts into a 2D array of embedding vectors.
 
@@ -34,8 +36,13 @@ class LocalEmbeddingModel:
         if not texts:
             raise ValueError("At least one text must be provided.")
 
-        if any(not isinstance(text, str) or not text.strip() for text in texts):
+        if any(
+            not isinstance(text, str) or not text.strip()
+            for text in texts
+        ):
             raise ValueError("Every text must be a non-empty string.")
+
+        import numpy as np
 
         self._load_model()
 
@@ -48,7 +55,7 @@ class LocalEmbeddingModel:
 
         return np.asarray(embeddings, dtype=np.float32)
 
-    def embed_query(self, query: str) -> np.ndarray:
+    def embed_query(self, query: str) -> "np.ndarray":
         """Convert a single query into one embedding vector."""
         if not isinstance(query, str) or not query.strip():
             raise ValueError("The query must be a non-empty string.")

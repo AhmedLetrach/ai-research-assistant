@@ -1,14 +1,15 @@
 
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
-from src.pdf_rag.pipeline import PDFRAGPipeline
+if TYPE_CHECKING:
+    from src.pdf_rag.pipeline import PDFRAGPipeline
 
 
 class MultiCollectionRetriever:
     """Search across persistent PDF collections using local embeddings."""
 
-    def __init__(self, pipeline: PDFRAGPipeline):
+    def __init__(self, pipeline: "PDFRAGPipeline"):
         self.pipeline = pipeline
 
     def retrieve(

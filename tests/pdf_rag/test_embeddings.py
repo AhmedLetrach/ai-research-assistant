@@ -35,9 +35,9 @@ class FakeSentenceTransformer:
 
 def test_embed_texts_returns_float32_vectors(monkeypatch):
     monkeypatch.setattr(
-        "src.pdf_rag.embeddings.SentenceTransformer",
-        FakeSentenceTransformer,
-    )
+    "sentence_transformers.SentenceTransformer",
+    FakeSentenceTransformer,
+)
 
     embedder = LocalEmbeddingModel()
     vectors = embedder.embed_texts(["first passage", "second passage"])
@@ -49,9 +49,9 @@ def test_embed_texts_returns_float32_vectors(monkeypatch):
 
 def test_embed_texts_normalizes_vectors(monkeypatch):
     monkeypatch.setattr(
-        "src.pdf_rag.embeddings.SentenceTransformer",
-        FakeSentenceTransformer,
-    )
+    "sentence_transformers.SentenceTransformer",
+    FakeSentenceTransformer,
+)
 
     embedder = LocalEmbeddingModel()
     vectors = embedder.embed_texts(["test passage"])
@@ -61,9 +61,9 @@ def test_embed_texts_normalizes_vectors(monkeypatch):
 
 def test_embed_query_returns_one_vector(monkeypatch):
     monkeypatch.setattr(
-        "src.pdf_rag.embeddings.SentenceTransformer",
-        FakeSentenceTransformer,
-    )
+    "sentence_transformers.SentenceTransformer",
+    FakeSentenceTransformer,
+)
 
     embedder = LocalEmbeddingModel()
     vector = embedder.embed_query("What is retrieval augmented generation?")
@@ -90,9 +90,9 @@ def test_embed_query_rejects_invalid_input(query):
 
 def test_model_is_loaded_only_once(monkeypatch):
     monkeypatch.setattr(
-        "src.pdf_rag.embeddings.SentenceTransformer",
-        FakeSentenceTransformer,
-    )
+    "sentence_transformers.SentenceTransformer",
+    FakeSentenceTransformer,
+)
 
     embedder = LocalEmbeddingModel()
 
