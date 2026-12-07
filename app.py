@@ -139,7 +139,7 @@ def display_pdf_evidence(evidence):
                     scores.append(f"BM25: {item['bm25_score']:.3f}")
                 if scores:
                     st.caption(" · ".join(scores))
-            st.markdown(item.get("text", ""))
+            st.text(item.get("text", ""))
 
 
 def display_pdf_result(result):
@@ -245,73 +245,81 @@ for conversation in conversations:
 # 5. Main application tabs
 # --------------------------------------------------
 
-chat_tab, pdf_tab = st.tabs(
-    ["💬 Research Chat", "📚 PDF Research Workspace"]
-)
+workspace = st.radio("Workspace", ["Research Chat", "Document Library"], horizontal=True, label_visibility="collapsed", key="main_workspace")
 
 
 # ==================================================
 # TAB 1 — Unified research assistant
 # ==================================================
 
-with chat_tab:
+if workspace == "Research Chat":
     conversation_id = st.session_state.current_conversation_id
     current_conversation = chat_history.get_conversation(conversation_id)
     st.subheader(current_conversation["title"])
-    st.markdown("#### Research sources")
-    st.caption("Academic research uses OpenAlex and the local sample dataset. Questions are processed remotely.")
-
-    use_local_files = st.toggle(
-        "Use my local files", value=False,
-        key=f"use_local_files_{conversation_id}",
-        help="Search all saved PDF collections alongside academic sources.",
+    execution_mode = st.radio(
+        "Research mode", ["fast", "deep"], horizontal=True,
+        format_func=lambda value: "Fast Research" if value == "fast" else "Deep Research",
+        key=f"execution_{conversation_id}",
     )
+    st.caption("Academic search is enabled. Your question is sent to OpenAlex and the remote model provider.")
+    use_local_files = st.toggle("Use my local documents", key=f"use_local_files_{conversation_id}")
     allow_remote = False
     top_k = 5
     retrieval_mode = "semantic"
+    selected_documents = None
     if use_local_files:
         collections = pdf_pipeline.collection_manager.list_collections()
-        document_count = sum(len(c.get("documents", [])) for c in collections)
-        st.caption(f"{len(collections)} saved collection(s) · {document_count} PDF(s)")
-        if not collections:
-            st.info("No saved PDF collections. Create one in the PDF workspace.")
-        with st.expander("Retrieval settings"):
-            top_k = st.slider("Maximum PDF passages", 1, 10, 5,
-                              key=f"research_top_k_{conversation_id}")
-            available_modes = ["semantic"]
-            if rust_engine_available():
-                available_modes.extend(["lexical", "hybrid"])
-            else:
-                st.caption("Install the optional Rust engine to enable lexical and hybrid retrieval.")
-
+        st.markdown("#### My documents")
+        if st.session_state.pop("chat_upload_success", False):
+            st.success("PDFs indexed locally and added to your library.")
+        with st.expander("Upload PDFs", expanded=not collections):
+            uploads = st.file_uploader("Choose PDFs", type=["pdf"], accept_multiple_files=True,
+                                       key=f"chat_upload_{st.session_state.get('chat_upload_version', 0)}")
+            if st.button("Add to library", disabled=not uploads, key="chat_add_pdfs"):
+                paths = []
+                try:
+                    paths = save_uploaded_pdfs(uploads, PDF_UPLOAD_DIR)
+                    with st.spinner("Indexing PDFs locally..."):
+                        pdf_pipeline.create_collection("Chat uploads " + uuid.uuid4().hex[:8], paths)
+                    st.session_state.chat_upload_version = st.session_state.get("chat_upload_version", 0) + 1
+                    st.session_state.chat_upload_success = True
+                    st.rerun()
+                except Exception:
+                    logging.error("Chat PDF indexing failed.")
+                    st.error("Could not index PDFs. Check that the files are readable and not duplicates.")
+        labels = {}
+        for collection in collections:
+            for doc in collection.get("documents", []):
+                identity = (collection["collection_id"], doc["filename"])
+                labels[identity] = f"{doc['filename']} · {collection['name']}"
+        scope = st.radio("Documents to search", ["all", "selected"], horizontal=True,
+                         format_func=lambda value: "All saved PDFs" if value == "all" else "Choose PDFs",
+                         key=f"scope_{conversation_id}")
+        if scope == "selected":
+            selection_key = f"documents_{conversation_id}"
+            if selection_key in st.session_state:
+                st.session_state[selection_key] = [x for x in st.session_state[selection_key] if x in labels]
+            selected_documents = st.multiselect("Select PDFs", list(labels), format_func=labels.__getitem__,
+                                                key=selection_key)
+        else:
+            with st.expander(f"Available documents ({len(labels)})", expanded=True):
+                for label in labels.values():
+                    st.text(label)
+        if not labels:
+            st.info("Upload a PDF to start using local documents.")
+        with st.expander("Advanced retrieval settings"):
+            top_k = st.slider("Maximum PDF passages", 1, 10, 5, key=f"research_top_k_{conversation_id}")
+            modes = ["hybrid", "lexical", "semantic"] if rust_engine_available() else ["semantic"]
             mode_key = f"retrieval_mode_{conversation_id}"
-            if st.session_state.get(mode_key, "semantic") not in available_modes:
-                st.session_state[mode_key] = "semantic"
-
-            retrieval_mode = st.selectbox(
-                "Retrieval method",
-                options=available_modes,
-                format_func=lambda mode: {
-                    "semantic": "Semantic — FAISS",
-                    "lexical": "Lexical — Rust BM25",
-                    "hybrid": "Hybrid — FAISS + BM25",
-                }[mode],
-                key=mode_key,
-            )
-        st.warning(
-            "Retrieval runs locally. Your question, selected PDF passages "
-            "and conversation history may be sent to OpenRouter and its "
-            "model provider. Academic search queries may be sent to OpenAlex."
-        )
-        allow_remote = st.checkbox(
-            "I authorize remote processing of selected PDF passages and conversation context.",
-            value=False,
-            key=f"research_consent_{conversation_id}_{st.session_state.selected_model_label}",
-        )
-        if not allow_remote:
-            st.info("Consent is required before submitting a hybrid request.")
+            if st.session_state.get(mode_key) not in modes:
+                st.session_state[mode_key] = modes[0]
+            retrieval_mode = st.selectbox("Retrieval method", modes, key=mode_key,
+                format_func=lambda m: {"hybrid": "Hybrid — FAISS + BM25", "lexical": "Lexical — Rust BM25", "semantic": "Semantic — FAISS"}[m])
+        st.caption("PDF extraction and retrieval are local. Selected passages and eligible conversation history may be sent to OpenRouter and its model provider. In selected-document mode, private history is excluded to avoid sending previously selected documents.")
+        allow_remote = st.checkbox("Allow remote processing of selected passages and eligible history",
+            key=f"research_consent_{conversation_id}_{st.session_state.selected_model_label}_{scope}_{repr(selected_documents)}")
     else:
-        st.caption("Academic mode: saved PDFs are not searched and potentially private history is excluded.")
+        st.caption("Saved PDFs are not searched; potentially private history is excluded.")
 
     st.divider()
     messages = chat_history.get_messages(conversation_id)
@@ -324,20 +332,41 @@ with chat_tab:
                 saved_result = st.session_state.research_results.get(message["id"])
                 if saved_result:
                     metadata = saved_result["metadata"]
-                    st.caption(
-                        f"Research mode: {metadata['research_mode']} · "
-                        f"PDF passages: {metadata['local_pdf_evidence_count']}"
-                    )
-                    if metadata.get("retrieval_mode"):
-                        st.caption(f"PDF retrieval: {metadata['retrieval_mode']}")
-                    for warning in saved_result["warnings"]:
+                    metrics = saved_result.get("metrics", {})
+                    details = [metadata.get("execution_mode", "deep").title() + " Research"]
+                    if metrics.get("total_seconds") is not None:
+                        details.append(f"{metrics['total_seconds']:.2f} s")
+                    if metrics.get("total_tokens") is not None:
+                        details.append(f"{metrics['total_tokens']} tokens")
+                    if metrics.get("llm_calls") is not None:
+                        details.append(f"{metrics['llm_calls']} generation request(s)")
+                    st.caption(" · ".join(details))
+                    for warning in saved_result.get("warnings", []):
                         st.warning(warning)
-                    if saved_result["local_pdf_evidence"]:
+                    check = saved_result.get("citation_check")
+                    if check and check.get("is_valid"):
+                        st.caption("Citation IDs match retrieved records; claim support is not verified.")
+                    evidence = saved_result.get("evidence", [])
+                    if evidence:
+                        st.markdown("**Retrieved sources**")
+                        for source in evidence:
+                            if source.get("source_type") == "local_pdf":
+                                title = f"[{source['id']}] {source.get('filename')} · page {source.get('page_number')}"
+                            else:
+                                title = f"[{source['id']}] {source.get('title')}"
+                            with st.expander(title):
+                                st.caption(str(source.get("source_type", "")))
+                                if source.get("collection_name"):
+                                    st.text(source["collection_name"])
+                                if source.get("url"):
+                                    st.text(source["url"])
+                                st.text(source.get("abstract") or source.get("text") or "No abstract available.")
+                    elif saved_result.get("local_pdf_evidence"):
                         display_pdf_evidence(saved_result["local_pdf_evidence"])
 
     prompt = st.chat_input(
         "Ask a research question...", key="academic_research_prompt",
-        disabled=use_local_files and not allow_remote,
+        disabled=use_local_files and (not allow_remote or not labels or selected_documents == []),
     )
     if prompt and prompt.strip():
         conversation_history = chat_history.get_messages(conversation_id)
@@ -361,6 +390,8 @@ with chat_tab:
                     use_local_files=use_local_files, allow_remote=allow_remote,
                     top_k=top_k,
                     retrieval_mode=retrieval_mode,
+                    execution_mode=execution_mode,
+                    selected_documents=selected_documents,
                 )
                 answer = str(research_result["workflow_result"])
             except PermissionError:
@@ -381,8 +412,8 @@ with chat_tab:
 # TAB 2 — PDF research workspace
 # ==================================================
 
-with pdf_tab:
-    st.header("PDF Research Workspace")
+else:
+    st.header("Document Library")
 
     st.write(
         "Upload research papers, retrieve relevant passages, "
@@ -516,7 +547,7 @@ with pdf_tab:
                 "Ask about these PDFs",
                 type="primary",
                 key="ask_temporary_pdfs",
-                disabled=not question.strip(),
+                disabled=not question.strip() or (online_mode and not remote_consent),
             ):
                 try:
                     with st.spinner("Retrieving relevant evidence..."):
