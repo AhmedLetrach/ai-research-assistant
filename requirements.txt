@@ -15,7 +15,7 @@ mcp==1.30.0
 streamlit==1.66.1
 
 # PDF processing
-pymupdf==2.0
+pypdf==7.3.0
 
 # Embeddings and vector search
 sentence-transformers==6.2.0
