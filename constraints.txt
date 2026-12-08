@@ -1,0 +1,17 @@
+# Security-related dependency constraints
+# Compatibility tested on Python 3.12.10
+# Last verified: 2026-12-08
+
+filelock==4.3.0
+oauthlib==4.0.1
+
+# Compatible OpenTelemetry dependency family
+opentelemetry-api==1.46.1
+opentelemetry-sdk==1.46.1
+opentelemetry-proto==1.46.1
+opentelemetry-semantic-conventions==0.67b1
+opentelemetry-exporter-otlp-proto-http==1.46.1
+opentelemetry-exporter-otlp-proto-grpc==1.46.1
+opentelemetry-exporter-otlp-proto-common==1.46.1
+opentelemetry-exporter-http-transport==0.67b1
+opentelemetry-exporter-otlp-common==0.67b1

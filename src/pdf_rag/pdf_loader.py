@@ -1,15 +1,14 @@
-
 from pathlib import Path
 from typing import Any
 
-import pymupdf
+from pypdf import PdfReader
 
 
 def load_pdf(pdf_path: str | Path) -> dict[str, Any]:
     """
     Extract text from a single PDF, preserving its original page numbers.
 
-    Page numbers are 1-based, matching the numbers readers see in a PDF.
+    Page numbers are 1-based.
 
     Returns:
         A dictionary containing document metadata and extracted pages.
@@ -22,25 +21,36 @@ def load_pdf(pdf_path: str | Path) -> dict[str, Any]:
     path = Path(pdf_path)
 
     if not path.exists():
-        raise FileNotFoundError(f"PDF file not found: {path}")
+        raise FileNotFoundError(
+            f"PDF file not found: {path}"
+        )
 
     if not path.is_file():
-        raise ValueError(f"The supplied path is not a file: {path}")
+        raise ValueError(
+            f"The supplied path is not a file: {path}"
+        )
 
     if path.suffix.lower() != ".pdf":
-        raise ValueError(f"Expected a PDF file, received: {path.name}")
+        raise ValueError(
+            f"Expected a PDF file, received: {path.name}"
+        )
 
     try:
-        with pymupdf.open(path) as document:
-            if document.needs_pass:
+        with path.open("rb") as pdf_file:
+            document = PdfReader(pdf_file)
+
+            if document.is_encrypted:
                 raise ValueError(
                     f"The PDF is password-protected: {path.name}"
                 )
 
             pages = []
 
-            for page_number, page in enumerate(document, start=1):
-                text = page.get_text("text").strip()
+            for page_number, page in enumerate(
+                document.pages,
+                start=1,
+            ):
+                text = (page.extract_text() or "").strip()
 
                 pages.append(
                     {
@@ -51,13 +61,16 @@ def load_pdf(pdf_path: str | Path) -> dict[str, Any]:
 
     except ValueError:
         raise
+
     except Exception as exc:
         raise ValueError(
             f"Could not read PDF '{path.name}': {exc}"
         ) from exc
 
     extracted_text = "\n".join(
-        page["text"] for page in pages if page["text"]
+        page["text"]
+        for page in pages
+        if page["text"]
     )
 
     if not extracted_text.strip():
@@ -75,7 +88,9 @@ def load_pdf(pdf_path: str | Path) -> dict[str, Any]:
     }
 
 
-def load_pdfs(pdf_paths: list[str | Path]) -> list[dict[str, Any]]:
+def load_pdfs(
+    pdf_paths: list[str | Path],
+) -> list[dict[str, Any]]:
     """
     Extract text from multiple PDFs.
 
@@ -83,6 +98,8 @@ def load_pdfs(pdf_paths: list[str | Path]) -> list[dict[str, Any]]:
     An invalid PDF raises an exception rather than being silently skipped.
     """
     if not pdf_paths:
-        raise ValueError("At least one PDF path must be provided.")
+        raise ValueError(
+            "At least one PDF path must be provided."
+        )
 
     return [load_pdf(path) for path in pdf_paths]

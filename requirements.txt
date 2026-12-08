@@ -1,4 +1,30 @@
-openai
-python-dotenv
-pytest
-crewai[openai]
+-c constraints.txt
+
+# LLM integration
+openai==2.54.0
+python-dotenv==1.2.4
+
+# Agent orchestration
+crewai==1.15.30
+httpx==0.28.1
+
+# Model Context Protocol
+mcp==1.30.0
+
+# User interface
+streamlit==1.66.1
+
+# PDF processing
+pypdf==7.3.0
+
+# Embeddings and vector search
+sentence-transformers==6.2.0
+faiss-cpu==1.15.1
+numpy==2.5.4
+
+# Machine learning runtime
+torch==2.14.1
+torchvision==0.29.1
+
+# Data validation
+pydantic==2.12.5
