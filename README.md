@@ -2,6 +2,17 @@
 
 A local-first research assistant combining academic search, agentic workflows and hybrid PDF retrieval, built with Python and Rust.
 
+## Application Preview
+
+### Research Chat
+
+![Research Chat](docs/images/research-chat.png)
+
+### Research Results
+
+![Research Results](docs/images/research-results.png)
+
+
 ## Features
 
 - **Fast Research:** direct evidence retrieval and LLM synthesis, with structured sources, citation checks and execution metrics.
