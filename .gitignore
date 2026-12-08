@@ -95,3 +95,8 @@ installed_dependencies.txt
 *.so
 *.dylib
 *.whl
+
+# Security audit environment and reports
+audit_venv/
+dependency_licenses.md
+security_report.txt

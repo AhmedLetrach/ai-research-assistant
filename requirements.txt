@@ -1,10 +1,11 @@
+-c constraints.txt
 
 # LLM integration
 openai==2.54.0
 python-dotenv==1.2.4
 
 # Agent orchestration
-crewai[openai]==1.15.30
+crewai==1.15.30
 
 # Model Context Protocol
 mcp==1.30.0
