@@ -1,20 +1,19 @@
 
 import pytest
-import pymupdf
+from reportlab.pdfgen import canvas
 
 from src.pdf_rag.pdf_loader import load_pdf, load_pdfs
 
 
 def create_test_pdf(path, page_texts):
     """Create a small PDF with the requested text on each page."""
-    document = pymupdf.open()
+    document = canvas.Canvas(str(path))
 
     for text in page_texts:
-        page = document.new_page()
-        page.insert_text((72, 72), text)
+        document.drawString(72, 750, text)
+        document.showPage()
 
-    document.save(path)
-    document.close()
+    document.save()
 
 
 def test_load_pdf_extracts_text_and_metadata(tmp_path):
