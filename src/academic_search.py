@@ -1,8 +1,4 @@
-
-import json
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+import httpx
 
 
 OPENALEX_API_URL = "https://api.openalex.org/works"
@@ -19,7 +15,9 @@ def _reconstruct_abstract(inverted_index: dict | None) -> str:
         for position in positions:
             words[position] = word
 
-    return " ".join(words[position] for position in sorted(words))
+    return " ".join(
+        words[position] for position in sorted(words)
+    )
 
 
 def search_academic_papers(
@@ -27,6 +25,7 @@ def search_academic_papers(
     limit: int = 5,
 ) -> list[dict]:
     """Search OpenAlex and return normalized academic paper records."""
+
     if not topic.strip():
         raise ValueError("The research topic must not be empty.")
 
@@ -42,24 +41,36 @@ def search_academic_papers(
         ),
     }
 
-    url = f"{OPENALEX_API_URL}?{urlencode(params)}"
-    request = Request(
-        url,
-        headers={"User-Agent": "AIResearchAssistant/1.0"},
-    )
-
     try:
-        with urlopen(request, timeout=20) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except HTTPError as exc:
+        with httpx.Client(
+            timeout=20.0,
+            follow_redirects=False,
+            verify=True,
+            headers={
+                "User-Agent": "AIResearchAssistant/1.0"
+            },
+        ) as client:
+
+            response = client.get(
+                OPENALEX_API_URL,
+                params=params,
+            )
+
+            response.raise_for_status()
+            payload = response.json()
+
+    except httpx.HTTPStatusError as exc:
         raise RuntimeError(
-            f"OpenAlex returned HTTP {exc.code}."
+            f"OpenAlex returned HTTP {exc.response.status_code}."
         ) from exc
-    except (URLError, TimeoutError) as exc:
+
+    except httpx.RequestError as exc:
         raise RuntimeError(
-            "Could not reach OpenAlex. Check your internet connection."
+            "Could not reach OpenAlex. "
+            "Check your internet connection."
         ) from exc
-    except json.JSONDecodeError as exc:
+
+    except ValueError as exc:
         raise RuntimeError(
             "OpenAlex returned an invalid JSON response."
         ) from exc
@@ -71,7 +82,10 @@ def search_academic_papers(
             authorship.get("author", {}).get("display_name", "")
             for authorship in item.get("authorships", [])
         ]
-        authors = [author for author in authors if author]
+
+        authors = [
+            author for author in authors if author
+        ]
 
         doi = item.get("doi")
         location = item.get("primary_location") or {}
@@ -95,7 +109,7 @@ def search_academic_papers(
                 ),
                 "source": "OpenAlex",
                 "is_open_access": (
-                    item.get("open_access", {}).get("is_oa")
+                    (item.get("open_access") or {}).get("is_oa")
                 ),
             }
         )

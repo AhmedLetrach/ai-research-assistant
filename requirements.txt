@@ -6,6 +6,7 @@ python-dotenv==1.2.4
 
 # Agent orchestration
 crewai==1.15.30
+httpx==0.28.1
 
 # Model Context Protocol
 mcp==1.30.0
